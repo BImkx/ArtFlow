@@ -19,7 +19,15 @@ class VGG19Encoder(nn.Module):
             '19': 'conv4_1', '21': 'conv4_2', '28': 'conv5_1'
         }
         
-        self.model = nn.Sequential(*list(vgg.children())[:29]).to(device).eval()
+        # 替换 MaxPool 为 AvgPool (Gatys 论文核心建议，改善梯度流)
+        layers = []
+        for layer in vgg.children():
+            if isinstance(layer, nn.MaxPool2d):
+                layers.append(nn.AvgPool2d(kernel_size=2, stride=2, padding=0))
+            else:
+                layers.append(layer)
+        
+        self.model = nn.Sequential(*layers[:29]).to(device).eval()
         for p in self.model.parameters(): p.requires_grad = False
         
         # 注册均值和方差用于内部归一化

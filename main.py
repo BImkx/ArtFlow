@@ -5,6 +5,7 @@ import sys
 
 # 引入我们的功能模块
 from run_gatys import run_gatys
+from run_lapstyle import run_lapstyle
 from train_lapstyle import train_lapstyle, run_inference
 
 # === 配置默认目录 ===
@@ -39,10 +40,10 @@ def resolve_path(filename, default_folder):
     return None
 
 def main():
-    parser = argparse.ArgumentParser(description="苏繇龢的风格迁移项目")
+    parser = argparse.ArgumentParser(description="风格迁移项目")
     
     # 模式选择
-    parser.add_argument('mode', choices=['gatys', 'train_lap', 'eval_lap'], help="运行模式")
+    parser.add_argument('mode', choices=['gatys', 'lapstyle', 'train_lap', 'eval_lap'], help="运行模式")
     
     # === 这里是你可以“硬编码”修改默认值的地方 ===
     # 如果你不想每次都在命令行打字，就在 default='...' 里写死你的图片名
@@ -52,6 +53,10 @@ def main():
     parser.add_argument('--output', type=str, default='result.jpg', help="输出文件名")
     parser.add_argument('--content_dir', type=str, default=DEFAULT_CONTENT_DIR, help="训练用的数据集目录")
     parser.add_argument('--model_path', type=str, default='style_net.pth', help="模型保存/加载路径")
+    parser.add_argument('--style_weight', type=float, default=1000.0, help="风格权重")
+    parser.add_argument('--lap_weight', type=float, default=10.0, help="Lapstyle 拉普拉斯权重")
+    parser.add_argument('--steps', type=int, default=250, help="迭代步数")
+    parser.add_argument('--size', type=int, default=None, help="图片最大边长 (不填则为原图)")
     
     args = parser.parse_args()
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
@@ -65,13 +70,34 @@ def main():
     if os.path.dirname(output_path) == "":
         output_path = os.path.join(DEFAULT_OUTPUT_DIR, args.output)
 
+    # 如果 args.size 是 0 或者 负数，也视为 None
+    size = args.size if (args.size is not None and args.size > 0) else None
+
     if args.mode == 'gatys':
         # 智能解析路径
         c_path = resolve_path(args.content, DEFAULT_CONTENT_DIR)
         s_path = resolve_path(args.style, DEFAULT_STYLE_DIR)
         
         if c_path and s_path:
-            run_gatys(c_path, s_path, output_path, device=device)
+            run_gatys(c_path, s_path, output_path, steps=args.steps, style_weight=args.style_weight, size=size, device=device)
+        else:
+            print("程序因找不到输入文件而终止。")
+    
+    elif args.mode == 'lapstyle':
+        c_path = resolve_path(args.content, DEFAULT_CONTENT_DIR)
+        s_path = resolve_path(args.style, DEFAULT_STYLE_DIR)
+        
+        if c_path and s_path:
+            run_lapstyle(
+                c_path, 
+                s_path, 
+                output_path, 
+                steps=args.steps, 
+                style_weight=args.style_weight, 
+                lap_weight=args.lap_weight,
+                size=size,
+                device=device
+            )
         else:
             print("程序因找不到输入文件而终止。")
             

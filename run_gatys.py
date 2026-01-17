@@ -5,14 +5,20 @@ from utils.image_io import load_image, save_image
 from models.vgg import VGG19Encoder
 from losses.layers import ContentLoss, StyleLoss
 
-def run_gatys(content_path, style_path, output_path, steps=300, device='cuda'):
-    print(f"[Gatys] 启动... 设备: {device}")
+import argparse
+
+def run_gatys(content_path, style_path, output_path, steps=300, style_weight=10.0, size=None, device='cuda'):
+    print(f"[Gatys] 启动... 设备: {device} | Style Weight: {style_weight}")
+    if size is None:
+        print("注意: 未指定 size，将使用原图尺寸。")
     
     # 1. 准备数据 (0-1 范围)
-    # size=512 兼顾速度和质量，显存不够可改为 256
+    # size=None 表示使用原图大小
     try:
-        content_img = load_image(content_path, size=512, device=device)
-        style_img = load_image(style_path, size=512, device=device)
+        content_img = load_image(content_path, size=size, device=device)
+        # 风格图 resize 到和内容图一致 (或者也可以固定大小，但一致通常较好)
+        c_h, c_w = content_img.shape[-2:]
+        style_img = load_image(style_path, size=(c_h, c_w), device=device)
     except Exception as e:
         print(f"读取图片失败: {e}")
         return
@@ -55,8 +61,7 @@ def run_gatys(content_path, style_path, output_path, steps=300, device='cuda'):
                 s_loss += style_loss_layers[i](features[layer])
             
             # 权重配置: 风格权重通常需要远大于内容权重
-            # 如果觉得风格太重（内容丢失），减小 1e6；如果觉得风格不够，增加它
-            total_loss = c_loss * 1 + s_loss * 1e3
+            total_loss = c_loss * 1 + s_loss * style_weight
             
             total_loss.backward()
             
@@ -70,3 +75,4 @@ def run_gatys(content_path, style_path, output_path, steps=300, device='cuda'):
     # 5. 保存结果
     input_img.data.clamp_(0, 1)
     save_image(input_img, output_path)
+
