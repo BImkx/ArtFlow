@@ -8,6 +8,7 @@ Cargo.lock
 .trae/
 dataset/
 article/
+output/
 *.iml
 
 # 忽略操作系统生成的文件

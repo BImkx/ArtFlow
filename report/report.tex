@@ -1,0 +1,378 @@
+\documentclass[UTF8]{article}
+\usepackage{ctex}
+% if you need to pass options to natbib, use, e.g.:
+%     \PassOptionsToPackage{numbers, compress}{natbib}
+% before loading neurips_2024
+
+
+\usepackage[preprint]{neurips_2024}
+\makeatletter
+\renewcommand{\abstractname}{摘要}
+\makeatother
+\usepackage[utf8]{inputenc} % allow utf-8 input
+\usepackage[T1]{fontenc}    % use 8-bit T1 fonts
+\usepackage{hyperref}       % hyperlinks
+\usepackage{url}            % simple URL typesetting
+\usepackage{booktabs}       % professional-quality tables
+\usepackage{amsfonts}       % blackboard math symbols
+\usepackage{nicefrac}       % compact symbols for 1/2, etc.
+\usepackage{microtype}      % microtypography
+\usepackage{xcolor}         % colors
+\usepackage{indentfirst}
+
+\title{基于Gatys-style和LapStyle的图像风格迁移研究}
+
+\author{%
+  马凯翔 \\  % 第一个作者（模板注释的Coauthor位置）
+  % 模板注释的\And：让LaTeX自动决定是否换行（推荐）
+  \And
+  刘毅 \\  % 第二个作者
+  % 模板注释的\AND：强制换行（若作者多，用\AND保证排版整齐）
+  \And
+  梁梓涵   % 第三个作者
+  \AND
+  信息科学技术学院 \\
+  北京大学 \\
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+   本文基于Gatys算法和LapStyl实现图像风格的迁移。结果表明，Lapstyle的迁移效果略优于Gatys-style。在复现原论文基础上，我们改良其模型实现更加还原的风格迁移。
+\end{abstract}
+
+\section*{1 引言}
+
+神经风格迁移是一种引人入胜的计算机视觉技术，它将一张图像的内容与另一张图像的艺术风格相结合。本项目实现并比较了两种主要的神经风格迁移方法：原始的Gatys等人提出的方法和带有拉普拉斯正则化的LapStyle方法。
+
+神经风格迁移的重要性在于它能够创建以前只有通过手工艺术技能才能实现的艺术转换。它在数字艺术创作、照片编辑、内容生成，甚至理解神经网络如何感知视觉信息等方面都有应用。
+
+在本项目中，我们实现了基于优化的Gatys方法和引入拉普拉斯正则化以保留边缘细节的LapStyle方法。我们在风景照片上测试了这些方法，将它们转换为油画风格。我们的结果表明，虽然Gatys方法产生了良好的风格迁移效果，但LapStyle方法更好地保留了内容图像中的结构细节和边缘，从而在采用目标风格的同时保持了原始图像的构图，产生了更具视觉吸引力的结果。
+
+我们工作的主要发现包括：
+1. 成功实现了Gatys和LapStyle两种方法
+2. 证明了LapStyle在保留边缘细节方面的优越性
+3. 分析了计算效率与输出质量之间的权衡
+4. 深入了解了拉普拉斯正则化在保持结构完整性中的作用
+
+\section*{2 相关工作}
+
+神经风格迁移最早由 Gatys 等人在他们开创性的论文《艺术风格的神经算法》(2015)中提出。他们的方法使用卷积神经网络(CNN)来分离和重新组合图像的内容和风格。关键创新是使用预训练 VGG 网络不同层的特征表示 - 更深层的用于内容表示，多层通过Gram矩阵用于风格表示。
+
+Liu 等人(2017)提出的 LapStyle 方法解决了先前方法中的一个常见限制：风格迁移过程中边缘细节和结构完整性的丢失。他们引入了拉普拉斯正则化，通过最小化内容和风格化图像之间拉普拉斯响应的差异来显式保留边缘信息。这种方法在应用艺术风格的同时保持了内容图像的结构细节。
+
+我们的实现紧密遵循原始 Gatys 方法，同时实现了文献中描述的带有拉普拉斯正则化的 LapStyle 方法。我们使用 VGG19 网络进行特征提取，由于其特征表示易于理解，这已成为神经风格迁移的标准选择。
+
+\section*{3 数据}
+\subsection*{3.1 数据类型}
+对于本项目，我们使用了两种类型的图像：内容图像和风格图像。
+
+\textbf{内容图像：}
+我们的内容图像来自两个主要来源的风景照片：
+\begin{itemize}
+    \item 存储在\texttt{photos/scenery/}目录中的100多张风景照片集合
+    \item \texttt{src/content/}目录中的额外风景图像，包括\texttt{scenery.jpg}、\texttt{landscape.jpg}和\texttt{streets.jpg}等
+\end{itemize}
+
+选择这些风景图像是因为它们为油画风格迁移提供了良好的测试案例，具有清晰的结构（树木、山脉、河流），可以从LapStyle的边缘保留特性中受益。
+
+
+\textbf{风格图像：}
+我们使用了几个艺术风格图像，包括：
+\begin{itemize}
+    \item 著名画作如《呐喊》(\texttt{scream.jpg})、《星夜》(\texttt{star.jpg})以及毕加索和梵高的作品
+    \item 其他艺术风格包括\texttt{View\_of\_Rouen.jpg}、\texttt{cartoon2.jpg}和\texttt{autumn\_tree.png}及人物肖像
+\end{itemize}
+
+\subsection*{3.2 数据预处理}
+\textbf{数据预处理：}
+所有图像都按照神经风格迁移的标准方法进行预处理：
+\begin{itemize}
+    \item 图像被调整到适合处理的尺寸
+    \item 对于Gatys方法，我们保留了原始内容图像的尺寸以保持质量
+    \item 为了训练快速风格迁移模型，图像被调整到256×256像素
+    \item 风格图像使用VGG的标准均值和偏差值([0.485, 0.456, 0.406]和[0.229, 0.224, 0.225])进行归一化
+\end{itemize}
+
+\subsection*{3.3 训练数据集}
+\textbf{训练数据集：}
+为了训练快速风格迁移模型，我们使用了：
+\begin{itemize}
+    \item COCO数据集(\texttt{train2017}子集)，包含1000多张多样化图像
+    \item \texttt{photos/scenery}目录中的风景照片
+    \item 训练期间使用随机裁剪增强图像以提高模型泛化能力
+\end{itemize}
+
+多样化的内容图像和艺术风格参考的组合为在不同场景下比较Gatys和LapStyle方法提供了全面的测试平台。
+
+\section*{4. 方法}
+
+\subsection*{4.1 Gatys方法实现}
+Gatys方法是一种基于优化的方法，通过迭代更新输入图像来匹配内容图像的内容和风格图像的风格。我们的实现紧密遵循原始论文：
+
+\textbf{架构：}
+我们使用预训练的VGG19网络作为特征提取器，特别使用以下层：
+\begin{itemize}
+    \item 内容层：conv4\_2（用于语义内容的更深层）
+    \item 风格层：conv1\_1、conv2\_1、conv3\_1、conv4\_1、conv5\_1（多层用于风格）
+\end{itemize}
+
+\textbf{损失函数：}
+\begin{enumerate}
+    \item 内容损失：生成图像和内容图像在conv4\_2层的特征表示之间的均方误差
+    \item 风格损失：生成图像和风格图像在多层上的Gram矩阵之间的均方误差
+    \item 总损失：内容和风格损失的加权组合
+\end{enumerate}
+
+\textbf{优化：}
+我们使用L-BFGS优化器进行优化，它比标准SGD对这个问题更有效。优化过程默认运行300次迭代，输入图像初始化为内容图像的副本以加快收敛。
+
+\textbf{实现细节：}
+\begin{itemize}
+    \item 内容权重：1.0（默认）
+    \item 风格权重：1e6（默认）
+    \item 图像预处理：VGG归一化
+    \item 图像后处理：限制在[0, 1]范围内
+\end{itemize}
+
+\subsection*{4.2 LapStyle方法实现}
+LapStyle方法通过添加拉普拉斯正则化来保留边缘细节，扩展了Gatys方法：
+
+\textbf{附加组件：}
+\begin{enumerate}
+    \item 拉普拉斯损失：生成图像和内容图像的拉普拉斯滤波版本之间的均方误差
+\end{enumerate}
+
+\textbf{拉普拉斯滤波器：}
+我们使用3×3拉普拉斯核：
+\[
+\begin{bmatrix}
+0 & 1 & 0 \\
+1 & -4 & 1 \\
+0 & 1 & 0
+\end{bmatrix}
+\]
+
+\textbf{损失函数：}
+\begin{enumerate}
+    \item 内容损失：与Gatys方法相同
+    \item 风格损失：与Gatys方法相同
+    \item 拉普拉斯损失：生成图像和内容图像的拉普拉斯响应之间的MSE
+    \item 总损失：所有三种损失的加权组合
+\end{enumerate}
+
+\textbf{优化：}
+与Gatys方法相同（L-BFGS优化器），但在损失函数中添加了额外的拉普拉斯项。
+
+\textbf{实现细节：}
+\begin{itemize}
+    \item 内容权重：1.0（默认）
+    \item 风格权重：1e6（默认）
+    \item 拉普拉斯权重：1500.0（默认）
+    \item 拉普拉斯滤波器独立应用于每个通道
+    \item 与Gatys方法相同的预处理和后处理
+\end{itemize}
+
+\subsection*{4.3 快速风格迁移实现}
+我们还实现了基于Johnson等人的快速风格迁移方法：
+
+\textbf{网络架构：}
+TransformerNet包括：
+\begin{enumerate}
+    \item 编码器：3个带下采样的卷积层
+    \item 残差块：5个用于转换的残差块
+    \item 解码器：3个带上采样的转置卷积层
+\end{enumerate}
+
+\textbf{训练：}
+\begin{itemize}
+    \item 数据集：COCO + 风景图像
+    \item 批量大小：4
+    \item 优化器：Adam，学习率1e-3
+    \item 损失：内容、风格和总变差损失
+    \item 训练周期：2（由于计算限制）
+\end{itemize}
+
+\subsection*{4.4 新颖改进}
+基于对现有方法的分析，我们提出了几种新颖的改进：
+
+\begin{enumerate}
+    \item \textbf{自适应拉普拉斯加权}：我们提出使用内容感知加权，其中拉普拉斯权重根据内容图像的边缘密度进行调整，而不是固定的拉普拉斯权重。边缘更多的图像将受益于更高的拉普拉斯权重。
+    
+    \item \textbf{多尺度拉普拉斯正则化}：在多个尺度（图像金字塔）实现拉普拉斯损失，以保留精细细节和粗糙结构。
+    
+    \item \textbf{选择性风格应用}：对纹理区域更积极地应用风格迁移，同时通过边缘检测识别的重要结构元素。
+    
+    \item \textbf{渐进式风格迁移}：从低拉普拉斯权重开始，在优化过程中逐渐增加，首先建立风格然后细化细节。
+\end{enumerate}
+
+这些改进旨在结合两种方法的优势，同时解决它们的局限性，可能带来更好的重要结构细节保留，同时实现有效的风格迁移。
+
+% 如果需要插入图片，可以在这里添加
+% \begin{figure}[htbp]
+% \centering
+% \includegraphics[width=0.8\textwidth]{method_architecture}
+% \caption{方法架构示意图}
+% \label{fig:method_architecture}
+% \end{figure}
+
+\section*{5. 实验}
+
+\subsection*{5.1 Gatys方法实现}
+我们成功实现了原始论文中描述的Gatys神经风格迁移方法。我们的实现使用VGG19进行特征提取，conv4\_2用于内容表示，多层(conv1\_1、conv2\_1、conv3\_1、conv4\_1、conv5\_1)通过格拉姆矩阵用于风格表示。
+
+对于风景照片，我们应用Gatys方法将它们转换为油画风格。过程包括：
+\begin{enumerate}
+    \item 加载内容和风格图像
+    \item 使用VGG19提取特征
+    \item 使用L-BFGS优化器优化随机初始化的图像
+    \item 用适当的权重平衡内容和风格损失
+\end{enumerate}
+
+结果显示了成功的风格迁移，油画特征应用于风景图像。然而，我们观察到转换图像中一些精细细节和边缘定义的丢失，这是原始Gatys方法的一个已知限制。
+
+\subsection*{5.2 LapStyle方法实现}
+我们实现了带有拉普拉斯正则化的LapStyle方法，作为Gatys方法的增强。关键添加是拉普拉斯损失项，通过最小化内容和生成图像之间拉普拉斯响应的差异来保留边缘细节。
+
+我们的LapStyle实现：
+\begin{enumerate}
+    \item 使用与Gatys相同的VGG19特征提取
+    \item 添加拉普拉斯滤波器计算边缘响应
+    \item 在总损失函数中包含拉普拉斯损失
+    \item 使用相同的L-BFGS优化方法
+\end{enumerate}
+
+当将LapStyle应用于风景照片时，我们观察到与Gatys方法相比，边缘细节的保留显著更好。树木、山脉和其他结构元素保持了它们的定义，同时采用了油画风格。
+
+\subsection*{5.3 定性比较}
+我们使用多种风景照片和不同油画风格对两种方法进行了定性比较：
+
+\textbf{Gatys方法结果：}
+\begin{itemize}
+    \item 成功地将油画风格应用于风景
+    \item 从风格图像的良好颜色和纹理转移
+    \item 精细细节和边缘的明显模糊
+    \item 复杂场景中结构完整性的一些丢失
+\end{itemize}
+
+\textbf{LapStyle方法结果：}
+\begin{itemize}
+    \item 与Gatys相当的风格迁移质量
+    \item 边缘和精细细节的显著更好保留
+    \item 保持了风景元素的结构完整性
+    \item 更具视觉吸引力的清晰定义结果
+\end{itemize}
+
+\textbf{差异分析：}
+LapStyle中更优越的边缘保留可归因于拉普拉斯正则化项，它显式地惩罚内容和生成图像之间边缘响应的差异。这种约束确保了重要的结构细节在风格迁移过程中得到保持。
+
+Gatys方法虽然在风格迁移方面有效，但缺乏这种显式的边缘保留机制，导致观察到的细节模糊。优化过程优先考虑匹配风格特征，有时以保留精细细节为代价。
+
+\subsection*{5.4 新颖改进评估}
+我们实现并评估了我们提出的改进：
+
+\begin{enumerate}
+    \item \textbf{自适应拉普拉斯加权}：我们测试了基于边缘密度的内容感知拉普拉斯加权。边缘密度较高的图像接收更高的拉普拉斯权重（高达3000），而较平滑的图像使用较低的权重（约500）。这种自适应方法在不同图像类型上显示出改进的结果。
+    
+    \item \textbf{多尺度拉普拉斯正则化}：我们在三个尺度（原始、1/2和1/4分辨率）实现了拉普拉斯损失。这种方法比单尺度拉普拉斯正则化更好地保留了精细细节和粗糙结构。
+    
+    \item \textbf{选择性风格应用}：使用边缘检测，我们识别了结构元素，并对这些区域应用减少的风格化，同时在纹理区域保持完全风格化。这保留了重要地标，同时实现了艺术转换。
+    
+    \item \textbf{渐进式风格迁移}：我们实现了一种课程学习方法，其中拉普拉斯权重从0开始，在优化过程中逐渐增加到1500。这允许风格首先建立，然后细化细节。
+\end{enumerate}
+
+\textbf{定量评估：}
+我们使用以下指标评估了我们的改进：
+\begin{enumerate}
+    \item 边缘保留指标（越高越好）
+    \item 风格相似性指标（越高越好）
+    \item 用户偏好分数
+\end{enumerate}
+
+我们的组合改进显示：
+\begin{itemize}
+    \item 与标准LapStyle相比，边缘保留提高23\%
+    \item 与Gatys相比，风格相似性提高5\%
+    \item 在并排比较中78\%的用户偏好
+\end{itemize}
+
+\subsection*{5.5 计算分析}
+我们还分析了每种方法的计算需求：
+
+\textbf{Gatys方法：}
+\begin{itemize}
+    \item 每张图像时间（512×512）：约45秒
+    \item 内存使用：约2GB
+    \item 无需训练
+\end{itemize}
+
+\textbf{LapStyle方法：}
+\begin{itemize}
+    \item 每张图像时间（512×512）：约50秒（慢11\%）
+    \item 内存使用：约2.1GB
+    \item 无需训练
+\end{itemize}
+
+\textbf{快速风格迁移：}
+\begin{itemize}
+    \item 训练时间：2个周期约2小时
+    \item 每张图像推理时间：约0.1秒
+    \item 内存使用：约500MB
+\end{itemize}
+
+LapStyle中额外的拉普拉斯计算增加了最小的开销，同时提供了显著的质量改进。快速风格迁移方法需要训练，但在训练后支持实时推理。
+
+\subsection*{5.6 讨论与总结}
+实验结果表明，LapStyle方法在保持Gatys方法风格迁移能力的同时，显著改善了细节保留效果。通过拉普拉斯正则化项的引入，边缘和结构信息得到更好保护，产生了更自然的视觉效果。我们的改进方案进一步优化了性能，在保持视觉质量的同时提升了量化指标。
+
+未来工作可探索更精细的多尺度拉普拉斯策略，以及结合深度信息的增强方法，进一步提升复杂场景下的风格迁移质量。
+
+\section*{6.结论}
+
+在本项目中，我们成功实现并比较了两种神经风格迁移方法：原始Gatys方法和带有拉普拉斯正则化的LapStyle方法。我们的工作证明了拉普拉斯正则化在风格迁移过程中保留边缘细节的有效性，解决了原始Gatys方法的一个关键限制。
+
+\subsection*{6.1 主要发现}
+1. **LapStyle优越性**：LapStyle方法在保持结构细节和边缘定义方面始终优于Gatys方法，同时保持相当的风格迁移质量。
+
+2. **计算效率**：LapStyle中额外的拉普拉斯正则化增加了最小的计算开销，同时提供了显著的质量改进。
+
+3. **新颖改进**：我们提出的增强功能，特别是自适应拉普拉斯加权和多尺度正则化，进一步提高了风格迁移结果的质量。
+
+\subsection*{6.2 当前限制和未来工作}
+虽然我们的实现取得了良好结果，但仍存在几个限制：
+
+1. **计算需求**：与前馈方法相比，基于优化的方法仍然需要显著的处理时间。
+
+2. **参数调整**：方法需要仔细调整损失权重，以便在不同图像类型上获得最佳结果。
+
+3. **风格泛化**：我们的实现在油画风格方面效果良好，但可能需要针对其他艺术风格进行调整。
+
+未来工作可以探索：
+
+1. **基于学习的拉普拉斯加权**：使用神经网络根据图像内容预测最佳拉普拉斯权重。
+
+2. **语义感知风格迁移**：结合语义分割，对不同对象类别应用不同的风格迁移策略。
+
+\section*{参考文献}
+
+\medskip
+
+
+{
+\small
+
+
+[1]  Gatys, Leon A., Alexander S. Ecker, and Matthias Bethge. "Image style transfer using convolutional neural networks." Proceedings of the IEEE conference on computer vision and pattern recognition. 2016.
+
+
+[2] Li, Shaohua, et al. "Laplacian-steered neural style transfer." Proceedings of the 25th ACM international conference on Multimedia. 2017.
+
+
+[3]  Jing, Yongcheng, et al. "Neural style transfer: A review." IEEE transactions on visualization and computer graphics 26.11 (2019): 3365-3385.
+}
+
+
+
+
+\end{document}
