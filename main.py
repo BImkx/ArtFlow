@@ -53,8 +53,8 @@ def main():
     parser.add_argument('--output', type=str, default='result.jpg', help="输出文件名")
     parser.add_argument('--content_dir', type=str, default=DEFAULT_CONTENT_DIR, help="训练用的数据集目录")
     parser.add_argument('--model_path', type=str, default='style_net.pth', help="模型保存/加载路径")
-    parser.add_argument('--style_weight', type=float, default=1000.0, help="风格权重")
-    parser.add_argument('--lap_weight', type=float, default=10.0, help="Lapstyle 拉普拉斯权重")
+    parser.add_argument('--style_weight', type=float, default=0.5, help="风格权重")
+    parser.add_argument('--lap_weight', type=float, default=5.0, help="Lapstyle 拉普拉斯权重")
     parser.add_argument('--steps', type=int, default=250, help="迭代步数")
     parser.add_argument('--size', type=int, default=None, help="图片最大边长 (不填则为原图)")
     
